@@ -1,6 +1,8 @@
 # 依赖与本地工具产物
 node_modules/
 .npm-cache/
+.pnpm-store/
+.tmp-verify-home/
 .tmp-asar/
 .plugin-manager/
 *.log
