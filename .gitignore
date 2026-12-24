@@ -16,5 +16,5 @@ node_modules/
 .env.*
 
 # 本地开发/调研产物，不随仓库发布
-design/_verify/
+docs/_verify/
 notes/

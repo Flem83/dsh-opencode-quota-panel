@@ -12,6 +12,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { deriveMonthlyAdvice } from './advisor.js'
 
 const USAGE_URL = 'https://opencode.ai/zen/go/v1/usage'
 // The `/v2` segment replaced `/opencode-quota/usage` after an earlier release
@@ -231,7 +232,7 @@ function readJsonBody(request) {
 
 /**
  * @param {import('@deepseek-ai/cordis').Context} ctx
- * @param {{ credentialRef?: string, endpoint?: string, prefsEndpoint?: string, cacheTtlMs?: number } | undefined} config
+ * @param {{ credentialRef?: string, endpoint?: string, prefsEndpoint?: string, cacheTtlMs?: number, weeklyShareOfMonthly?: number } | undefined} config
  */
 export function apply(ctx, config) {
   const credentialRef =
@@ -250,6 +251,7 @@ export function apply(ctx, config) {
     typeof config?.cacheTtlMs === 'number' && Number.isFinite(config.cacheTtlMs) && config.cacheTtlMs >= 0
       ? config.cacheTtlMs
       : DEFAULT_CACHE_TTL_MS
+  const weeklyShareOfMonthly = config?.weeklyShareOfMonthly
 
   let cache = null
   let inflight = null
@@ -273,7 +275,8 @@ export function apply(ctx, config) {
         const window = result.windows[id]
         windows[id] = window === null ? null : { ...window, forecast: forecastWindow(id, window, now) }
       }
-      const body = { ok: true, fetchedAt, source: credential.source, windows }
+      const advice = deriveMonthlyAdvice(windows, now, { weeklyShareOfMonthly })
+      const body = { ok: true, fetchedAt, source: credential.source, windows, advice }
       cache = { at: now, body }
       return body
     })().finally(() => {

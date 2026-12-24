@@ -33,6 +33,10 @@ window.__ModuleLoader__.load({
     const ENDPOINT = '/opencode-quota/v2/usage'
     const PREFS_ENDPOINT = '/opencode-quota/v2/prefs'
     const REFRESH_INTERVAL_MS = 5 * 60 * 1000
+    // A window is "low" only below these remaining shares. The comparison is
+    // against the Host's unrounded percentage; rounding happens for display.
+    const LOW_REMAINING_PERCENT = 30
+    const CRITICAL_REMAINING_PERCENT = 10
     // Provider id the quota belongs to (the same route the Host reads the
     // OPENCODE_GO_API_KEY for); the toolbar badge is hidden for other models.
     const OPENCODE_PROVIDER = 'opencode-go'
@@ -67,8 +71,9 @@ window.__ModuleLoader__.load({
       used: '已用',
       remaining: '剩余',
       reset: '重置',
-      'countdown.suffix': '后重置',      'forecast.endsAt': '预计用到',
-      'forecast.over': '会超额',
+      'countdown.suffix': '后重置',
+      'forecast.remaining': '预计剩余',
+      'forecast.overBy': '预计超出',
       'forecast.avg': '平均',
       'forecast.perHour': '%/小时',
       'forecast.perDay': '%/天',
@@ -84,7 +89,11 @@ window.__ModuleLoader__.load({
       'settings.badge.label': '输入框徽章',
       'settings.badge.desc': '在输入框上方显示额度徽章；关闭后只保留侧边栏入口。',
       'popover.hint': '点击徽章查看额度明细',
-      'popover.forecast': '预计',
+      'advice.target': '本月想用满，本周额度至少用到 {target}%',
+      'advice.targetFull': '本月想用满，本周额度需要全部用完',
+      'advice.unreachable': '即使剩余每周用满，本月最多用到约 {max}%',
+      'advice.note': '按官方额度比例估算，未计 5 小时限额',
+      exhausted: '已用尽',
       'state.loading': '正在获取额度…',
       'state.unavailable': '额度不可用',
       'state.noCredential': '未找到 OPENCODE_GO_API_KEY 凭证，请先在「设置 → 模型」中配置 OpenCode Go。',
@@ -121,8 +130,8 @@ window.__ModuleLoader__.load({
       remaining: 'left',
       reset: 'reset',
       'countdown.suffix': ' to reset',
-      'forecast.endsAt': 'projected',
-      'forecast.over': 'over quota',
+      'forecast.remaining': 'projected left',
+      'forecast.overBy': 'projected over',
       'forecast.avg': 'avg',
       'forecast.perHour': '%/h',
       'forecast.perDay': '%/day',
@@ -138,7 +147,11 @@ window.__ModuleLoader__.load({
       'settings.badge.label': 'Composer badge',
       'settings.badge.desc': 'Shows the quota badge above the composer. Turning it off keeps the sidebar entry.',
       'popover.hint': 'Click the badge for details',
-      'popover.forecast': 'projected',
+      'advice.target': "Use at least {target}% of this week's allowance to still use this month's full allowance.",
+      'advice.targetFull': "Use this week's full allowance to still use this month's full allowance.",
+      'advice.unreachable': "Even using every week's full allowance from now on, this month tops out at about {max}%.",
+      'advice.note': 'Estimated from OpenCode Go allowance ratios; the 5-hour limit is not included.',
+      exhausted: 'used up',
       'state.loading': 'Fetching quota…',
       'state.unavailable': 'Quota unavailable',
       'state.noCredential': 'No OPENCODE_GO_API_KEY credential. Configure OpenCode Go under Settings → Models first.',
@@ -162,7 +175,7 @@ window.__ModuleLoader__.load({
     // that exists in both themes.
     const CSS = `
 .ocq-page{box-sizing:border-box;height:100%;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:16px;padding:22px clamp(20px,3vw,40px) 24px;background:var(--dsw-alias-bg-base);font-family:inherit}
-.ocq-head,.ocq-panel,.ocq-detail,.ocq-setting,.ocq-foot,.ocq-error,.ocq-empty{width:100%;max-width:760px}
+.ocq-head,.ocq-panel,.ocq-advice,.ocq-detail,.ocq-foot,.ocq-error,.ocq-empty{width:100%;max-width:760px}
 .ocq-head{display:flex;align-items:center;gap:12px}
 .ocq-title{font-size:15px;line-height:22px;font-weight:600;letter-spacing:.2px;color:var(--dsw-alias-label-primary)}
 .ocq-updated{margin-left:auto;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
@@ -190,22 +203,29 @@ window.__ModuleLoader__.load({
 .ocq-forecast{display:inline-flex;align-items:baseline;gap:5px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .ocq-forecast b{font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .ocq-forecast.is-danger b{color:var(--dsw-alias-state-error-primary)}
-.ocq-detail{background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l2);border-radius:12px;padding:2px 16px 9px}
-.ocq-detail-head,.ocq-detail-row{display:grid;grid-template-columns:minmax(72px,1fr) 72px 104px 150px;align-items:center;gap:12px}
+.ocq-advice{margin:-7px 0;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;line-height:17px;text-align:center;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.ocq-advice.is-target{color:var(--dsw-alias-label-primary);font-weight:500}
+.ocq-advice.is-target::before{content:"";width:5px;height:5px;flex:none;border-radius:50%;background:var(--dsw-alias-state-warn-primary)}
+.ocq-detail{background:transparent;border-top:.5px solid var(--dsw-alias-border-l1);border-bottom:.5px solid var(--dsw-alias-border-l1);border-radius:0;padding:0 2px}
+.ocq-detail-head,.ocq-detail-row{display:grid;grid-template-columns:96px repeat(3,minmax(0,1fr));align-items:center;gap:12px}
 .ocq-detail-head{padding:9px 0 7px;font-size:10.5px;line-height:14px;letter-spacing:.4px;color:var(--dsw-alias-label-secondary)}
 .ocq-detail-row{padding:9px 0;border-top:.5px solid var(--dsw-alias-border-l1);font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
 .ocq-detail-name{color:var(--dsw-alias-label-secondary)}
-.ocq-detail-num{text-align:right}
-.ocq-detail-note{padding:9px 0 0;border-top:.5px solid var(--dsw-alias-border-l1);font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:1px}
-.ocq-setting{display:flex;align-items:center;gap:14px;padding:11px 18px;border:.5px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
-.ocq-setting-label{font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary)}
+.ocq-detail-num{text-align:left}
+.ocq-detail-used{font-weight:500}
+.ocq-detail-secondary{color:var(--dsw-alias-label-secondary)}
+.ocq-detail-rate-head{display:inline-flex;align-items:center;gap:4px}
+.ocq-info{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;color:var(--dsw-alias-label-secondary);cursor:help;outline-offset:2px}
+.ocq-info svg{display:block;width:13px;height:13px}
+.ocq-info:focus-visible{outline:2px solid var(--dsw-alias-brand-primary)}
 .ocq-grow{flex:1;min-width:0}
 .ocq-switch{position:relative;flex:none;width:36px;height:20px;padding:0;border:none;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 38%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-secondary) 22%,transparent);cursor:pointer;transition:background .15s ease}
 .ocq-switch[aria-checked="true"]{background:var(--dsw-alias-brand-primary);box-shadow:none}
 .ocq-switch:disabled{opacity:.6;cursor:default}
 .ocq-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-bg-base);box-shadow:0 1px 2px #00000033;transition:transform .15s ease}
 .ocq-switch[aria-checked="true"]::after{transform:translateX(16px)}
-.ocq-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 2px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}
+.ocq-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 2px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}
+.ocq-foot-setting{display:inline-flex;align-items:center;gap:8px;color:var(--dsw-alias-label-secondary)}
 .ocq-error{display:flex;align-items:center;gap:10px;padding:10px 14px;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 45%,transparent);border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 6%,var(--dsw-alias-bg-layer-1));font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary)}
 .ocq-error svg{flex:none;width:15px;height:15px;color:var(--dsw-alias-state-error-primary)}
 .ocq-retry{flex:none;padding:3px 10px;border:.5px solid var(--dsw-alias-border-l2);border-radius:999px;background:transparent;color:var(--dsw-alias-label-primary);font-size:11px;line-height:16px;font-family:inherit;cursor:pointer}
@@ -218,6 +238,7 @@ window.__ModuleLoader__.load({
 .ocq-seg+.ocq-seg{box-shadow:-.5px 0 0 var(--dsw-alias-border-l2)}
 .ocq-seg i{width:4.5px;height:4.5px;border-radius:50%;flex:none;background:var(--ocq-tone,var(--dsw-alias-state-idle-primary))}
 .ocq-seg b{font-weight:500;color:var(--dsw-alias-label-primary)}
+.ocq-seg.is-advised b::after{content:"";display:inline-block;width:4px;height:4px;margin-left:3px;border-radius:50%;vertical-align:middle;background:var(--dsw-alias-state-warn-primary)}
 .ocq-miniwrap{position:relative;flex:none}
 .ocq-mini-num{font-size:13.5px;line-height:16px;font-weight:600;letter-spacing:-.4px;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
 .ocq-mini-pct{font-size:8.5px;line-height:10px;margin-left:.5px;color:var(--dsw-alias-label-secondary)}
@@ -228,13 +249,15 @@ window.__ModuleLoader__.load({
 .ocq-pop-reset{font-size:10.5px;line-height:14px;color:var(--dsw-alias-label-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
 .ocq-pop-proj{font-size:10.5px;line-height:14px;color:var(--dsw-alias-label-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
 .ocq-pop-proj.is-danger{color:var(--dsw-alias-state-error-primary)}
+.ocq-pop-advice{width:auto;max-width:none;margin:8px 0 0;padding:0 2px;gap:5px;font-size:10.5px;line-height:15px}
+.ocq-pop-advice.is-target::before{width:4px;height:4px}
 .ocq-pop-foot{margin-top:9px;padding-top:7px;border-top:.5px solid var(--dsw-alias-border-l1);font-size:10.5px;line-height:14px;text-align:center;color:var(--dsw-alias-label-secondary)}
 .ocq-pop-error{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-primary);padding:2px 2px 4px}
 @media (prefers-reduced-motion:reduce){.ocq-ring-arc,.ocq-switch,.ocq-switch::after{transition:none}.ocq-spin{animation:none}}
 @media (max-width:640px){
 .ocq-panel{grid-template-columns:1fr;padding:22px 6px}
 .ocq-cell+.ocq-cell{border-left:none;border-top:.5px solid var(--dsw-alias-border-l1);padding-top:16px}
-.ocq-detail-head,.ocq-detail-row{grid-template-columns:minmax(60px,1fr) 64px 92px}
+.ocq-detail-head,.ocq-detail-row{grid-template-columns:72px repeat(2,minmax(0,1fr))}
 .ocq-detail-resets{display:none}
 .ocq-seg{padding:0 4px}
 }
@@ -278,46 +301,29 @@ window.__ModuleLoader__.load({
       return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
     }
 
-    // ------------------------------------------------------- host default model
-    // The composer's model seat shows a Session's recorded selection, and for
-    // a blank Session (the start page) it falls back to the Host catalog
-    // default. The badge must make the same decision, or it hides exactly on
-    // the page where no other model has been chosen yet. One read per Host
-    // generation is enough — the default only changes through settings.
-    let hostDefault = null
-    const hostDefaultListeners = new Set()
-
-    function sameSelection(left, right) {
-      if (left === right) return true
-      if (left === null || right === null || left === undefined || right === undefined) return false
-      return left.provider === right.provider && left.model === right.model
-    }
-
-    function publishHostDefault(next) {
-      if (sameSelection(hostDefault, next)) return
-      hostDefault = next
-      for (const listener of [...hostDefaultListeners]) {
-        try {
-          listener()
-        } catch {
-          // A broken subscriber must not stop the others.
+    // ------------------------------- composer model directory
+    // The composer model seat and the /model popup render the `current` entry
+    // of one shared per-session directory. Subscribe to that same store: the
+    // saved modelSelection projection alone lags draft switches, and `lastUsed`
+    // or a Host default can name a model the selector is no longer showing.
+    function useModelDirectory(directory) {
+      const subscribeDirectory = React.useCallback(
+        (listener) => {
+          if (directory === null || directory === undefined || typeof directory.subscribe !== 'function') {
+            return () => {}
+          }
+          const unsubscribe = directory.subscribe(listener)
+          return typeof unsubscribe === 'function' ? unsubscribe : () => {}
+        },
+        [directory],
+      )
+      const readDirectory = React.useCallback(() => {
+        if (directory === null || directory === undefined || typeof directory.getSnapshot !== 'function') {
+          return null
         }
-      }
-    }
-
-    function subscribeHostDefault(listener) {
-      hostDefaultListeners.add(listener)
-      return () => {
-        hostDefaultListeners.delete(listener)
-      }
-    }
-
-    function getHostDefault() {
-      return hostDefault
-    }
-
-    function useHostDefault() {
-      return React.useSyncExternalStore(subscribeHostDefault, getHostDefault, getHostDefault)
+        return directory.getSnapshot()
+      }, [directory])
+      return React.useSyncExternalStore(subscribeDirectory, readDirectory, readDirectory)
     }
 
     let inflight = null
@@ -394,20 +400,74 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /** Remaining quota decides both the ring colour and its fill length. */
+    /** Remaining quota decides the ring colour. Inputs here are unrounded. */
     function toneFor(remaining) {
       if (typeof remaining !== 'number' || !Number.isFinite(remaining)) return null
-      if (remaining < 20) return 'var(--dsw-alias-state-error-primary)'
-      if (remaining < 50) return 'var(--dsw-alias-state-warn-primary)'
+      if (remaining < CRITICAL_REMAINING_PERCENT) return 'var(--dsw-alias-state-error-primary)'
+      if (remaining < LOW_REMAINING_PERCENT) return 'var(--dsw-alias-state-warn-primary)'
       return 'var(--dsw-alias-state-success-primary)'
     }
 
     function percentUsed(entry) {
-      return entry === null || typeof entry?.percent !== 'number' ? null : Math.round(entry.percent)
+      if (entry === null || typeof entry?.percent !== 'number' || !Number.isFinite(entry.percent)) return null
+      return Math.round(Math.min(100, Math.max(0, entry.percent)))
     }
 
-    function percentLeft(used) {
-      return used === null ? null : Math.max(0, 100 - used)
+    /** Unrounded remaining share; a rate-limited meter has nothing left. */
+    function rawRemaining(entry) {
+      if (entry === null || typeof entry?.percent !== 'number' || !Number.isFinite(entry.percent)) return null
+      if (entry.status === 'rate-limited') return 0
+      return Math.max(0, 100 - Math.min(100, entry.percent))
+    }
+
+    function format(template, values) {
+      return String(template).replace(/\{(\w+)\}/g, (match, key) =>
+        Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : match,
+      )
+    }
+
+    function adviceText(advice, t) {
+      if (advice === null || advice === undefined || typeof advice !== 'object') return null
+      if (advice.state === 'target') {
+        if (typeof advice.targetPercent !== 'number' || !Number.isFinite(advice.targetPercent)) return null
+        return advice.targetPercent >= 100
+          ? t('advice.targetFull')
+          : format(t('advice.target'), { target: advice.targetPercent })
+      }
+      if (advice.state === 'unreachable') {
+        if (typeof advice.maxPercent !== 'number' || !Number.isFinite(advice.maxPercent)) return null
+        return format(t('advice.unreachable'), { max: Math.round(advice.maxPercent) })
+      }
+      return null
+    }
+
+    /**
+     * Advice is usable only while the last quota read succeeded and neither
+     * relevant reset has passed. A failed refresh leaves the old quota body in
+     * the store for its gauges, but never reuses that snapshot's advice.
+     */
+    function activeAdvice(state, now) {
+      if (state === null || state.phase === 'error' || state.data === null) return null
+      const advice = state.data.advice
+      if (advice === null || typeof advice !== 'object') return null
+      const validUntil = typeof advice.validUntil === 'string' ? Date.parse(advice.validUntil) : NaN
+      if (!Number.isFinite(validUntil) || now >= validUntil) return null
+      if (advice.state === 'target') {
+        return typeof advice.targetPercent === 'number' &&
+          Number.isFinite(advice.targetPercent) &&
+          advice.targetPercent > 0
+          ? advice
+          : null
+      }
+      if (advice.state === 'unreachable') {
+        return typeof advice.maxPercent === 'number' &&
+          Number.isFinite(advice.maxPercent) &&
+          advice.maxPercent >= 0 &&
+          advice.maxPercent < 100
+          ? advice
+          : null
+      }
+      return null
     }
 
     function describeCountdown(atIso, t, now) {
@@ -471,6 +531,27 @@ window.__ModuleLoader__.load({
       return { forecast, usable }
     }
 
+    /**
+     * The API projects used percent; the UI speaks in remaining percent so it
+     * agrees with the ring. Above 100% used, report the overage instead of a
+     * negative remainder.
+     */
+    function forecastOutcome(entry) {
+      const { forecast, usable } = forecastOf(entry)
+      if (!usable) return { forecast, usable: false, danger: false, kind: null, value: null }
+      const used = forecast.projectedPercent
+      const danger = forecast.willExceed === true || used > 100
+      return {
+        forecast,
+        usable: true,
+        danger,
+        kind: danger ? 'over' : 'remaining',
+        value: danger
+          ? Math.max(1, Math.round(used - 100))
+          : Math.max(0, Math.round(100 - used)),
+      }
+    }
+
     function errorText(error, t) {
       if (error === null || error === undefined || typeof error !== 'object') return t('state.failed')
       switch (error.code) {
@@ -493,12 +574,24 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function useNow(intervalMs) {
+    function useNow(intervalMs, deadlineMs) {
       const [now, setNow] = React.useState(() => Date.now())
       React.useEffect(() => {
-        const timer = setInterval(() => setNow(Date.now()), intervalMs)
-        return () => clearInterval(timer)
-      }, [intervalMs])
+        let timer = null
+        const tick = () => {
+          const current = Date.now()
+          setNow(current)
+          const untilDeadline =
+            typeof deadlineMs === 'number' && Number.isFinite(deadlineMs) && deadlineMs > current
+              ? deadlineMs - current
+              : intervalMs
+          timer = setTimeout(tick, Math.max(1, Math.min(intervalMs, untilDeadline)))
+        }
+        tick()
+        return () => {
+          if (timer !== null) clearTimeout(timer)
+        }
+      }, [intervalMs, deadlineMs])
       return now
     }
 
@@ -542,6 +635,23 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function InfoIcon() {
+      return h(
+        'svg',
+        {
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.7,
+          strokeLinecap: 'round',
+          'aria-hidden': true,
+        },
+        h('circle', { cx: 12, cy: 12, r: 9 }),
+        h('path', { d: 'M12 11v5' }),
+        h('circle', { cx: 12, cy: 7.5, r: 0.9, fill: 'currentColor', stroke: 'none' }),
+      )
+    }
+
     /** Sidebar entry: the gauge plus a status dot carrying the tightest window. */
     function SidebarIcon(props) {
       const size =
@@ -550,8 +660,9 @@ window.__ModuleLoader__.load({
       let dot = null
       const data = state.data
       if (data !== null) {
-        const remaining = WINDOWS.map((window) => percentLeft(percentUsed(data.windows?.[window.id] ?? null)))
-          .filter((value) => typeof value === 'number')
+        const remaining = WINDOWS.map((window) => rawRemaining(data.windows?.[window.id] ?? null)).filter(
+          (value) => typeof value === 'number',
+        )
         if (remaining.length > 0) dot = toneFor(Math.min(...remaining))
       }
       return h(
@@ -590,7 +701,9 @@ window.__ModuleLoader__.load({
       const radius = size / 2 - stroke / 2 - (compact ? size * 0.08 : 12)
       const circumference = 2 * Math.PI * radius
       const remaining = props.remaining
-      const ratio = typeof remaining === 'number' ? Math.min(100, Math.max(0, remaining)) / 100 : 0
+      const numeric = typeof remaining === 'number' && Number.isFinite(remaining) ? remaining : null
+      const shown = numeric === null ? null : Math.round(numeric)
+      const ratio = numeric === null ? 0 : Math.min(100, Math.max(0, numeric)) / 100
       const dash = circumference * ratio
       return h(
         'div',
@@ -633,9 +746,9 @@ window.__ModuleLoader__.load({
             h(
               'span',
               { className: compact ? 'ocq-mini-num' : 'ocq-ring-num' },
-              remaining === null ? '—' : remaining,
+              shown === null ? '—' : shown,
             ),
-            remaining === null ? null : h('span', { className: compact ? 'ocq-mini-pct' : 'ocq-ring-pct' }, '%'),
+            shown === null ? null : h('span', { className: compact ? 'ocq-mini-pct' : 'ocq-ring-pct' }, '%'),
           ),
           compact ? null : h('span', { className: 'ocq-ring-cap' }, props.caption),
         ),
@@ -656,25 +769,27 @@ window.__ModuleLoader__.load({
       const entry = props.entry
       const now = props.now
       const used = percentUsed(entry)
-      const remaining = percentLeft(used)
+      const remaining = rawRemaining(entry)
       const tone = toneFor(remaining)
       const countdown = describeCountdown(entry?.resetsAt, t, now)
       const resetAt = formatClock(entry?.resetsAt)
-      const { forecast, usable } = forecastOf(entry)
-      const projected = usable ? Math.round(forecast.projectedPercent) : null
-      const danger = usable && forecast.willExceed === true
+      const { forecast, usable, danger, kind, value } = forecastOutcome(entry)
       const rate = usable
         ? window.id === 'rolling'
           ? formatRate(forecast.ratePerHour, 'forecast.perHour', t)
           : formatRate(forecast.ratePerDay, 'forecast.perDay', t)
         : null
 
-      const titleParts = [`${t(window.labelKey)}: ${t('remaining')} ${remaining === null ? '—' : `${remaining}%`}`]
+      const shownRemaining = remaining === null ? null : Math.round(remaining)
+      const exhausted = remaining === 0
+      const titleParts = [
+        `${t(window.labelKey)}: ${t(exhausted ? 'exhausted' : 'remaining')} ${shownRemaining === null ? '—' : `${shownRemaining}%`}`,
+      ]
       if (used !== null) titleParts.push(`${t('used')} ${used}%`)
       if (countdown !== null) titleParts.push(`${t('reset')} ${countdown}`)
       if (resetAt !== null) titleParts.push(resetAt)
       if (usable) {
-        titleParts.push(`${t('forecast.endsAt')} ${projected}%${danger ? ` · ${t('forecast.over')}` : ''}`)
+        titleParts.push(`${t(kind === 'over' ? 'forecast.overBy' : 'forecast.remaining')} ${value}%`)
         if (rate !== null) titleParts.push(`${t('forecast.avg')} ${rate}`)
         if (forecast.assumedSpan === true) titleParts.push(t('forecast.assumed'))
       } else if (forecast !== null) {
@@ -689,19 +804,40 @@ window.__ModuleLoader__.load({
           title: titleParts.join(' · '),
         },
         h('span', { className: 'ocq-name' }, t(window.labelKey)),
-        h(QuotaRing, { remaining, caption: t('remaining') }),
+        h(QuotaRing, { remaining, caption: t(exhausted ? 'exhausted' : 'remaining') }),
         countdown === null
           ? null
           : h('span', { className: 'ocq-reset' }, h('b', null, countdown), `${t('countdown.suffix')}`),
-        projected === null
+        value === null
           ? null
           : h(
               'span',
               { className: danger ? 'ocq-forecast is-danger' : 'ocq-forecast' },
-              t('forecast.endsAt'),
+              t(kind === 'over' ? 'forecast.overBy' : 'forecast.remaining'),
               ' ',
-              h('b', null, `${projected}%`),
+              h('b', null, `${value}%`),
             ),
+      )
+    }
+
+    /**
+     * One conditional conclusion, never a section: no heading, no second
+     * sentence, no explanatory paragraph. Method and assumptions stay in the
+     * hover note and README, outside the normal reading path.
+     */
+    function AdviceLine(props) {
+      const text = adviceText(props.advice, props.t)
+      if (text === null) return null
+      const compact = props.compact === true
+      const target = props.advice.state === 'target'
+      return h(
+        'div',
+        {
+          className: `ocq-advice${compact ? ' ocq-pop-advice' : ''}${target ? ' is-target' : ''}`,
+          role: compact ? undefined : 'status',
+          title: props.t('advice.note'),
+        },
+        text,
       )
     }
 
@@ -717,6 +853,7 @@ window.__ModuleLoader__.load({
       const monthly = data.windows?.monthly ?? null
       const monthlyForecast = forecastOf(monthly).forecast
       const assumed = monthlyForecast !== null && monthlyForecast.assumedSpan === true
+      const note = `${t('detail.note.rate')} · ${t('detail.note.scope')}${assumed ? ` · ${t('forecast.assumed')}` : ''}`
 
       const rows = WINDOWS.map((window) => {
         const entry = data.windows?.[window.id] ?? null
@@ -732,9 +869,13 @@ window.__ModuleLoader__.load({
           'div',
           { key: window.id, className: 'ocq-detail-row' },
           h('span', { className: 'ocq-detail-name' }, t(window.labelKey)),
-          h('span', { className: 'ocq-detail-num' }, used === null ? '—' : `${used}%`),
-          h('span', { className: 'ocq-detail-num' }, rate === null ? '—' : rate),
-          h('span', { className: 'ocq-detail-num ocq-detail-resets' }, resetAt === null ? '—' : resetAt),
+          h('span', { className: 'ocq-detail-num ocq-detail-used' }, used === null ? '—' : `${used}%`),
+          h('span', { className: 'ocq-detail-num ocq-detail-secondary' }, rate === null ? '—' : rate),
+          h(
+            'span',
+            { className: 'ocq-detail-num ocq-detail-secondary ocq-detail-resets' },
+            resetAt === null ? '—' : resetAt,
+          ),
         )
       })
 
@@ -746,16 +887,19 @@ window.__ModuleLoader__.load({
           { className: 'ocq-detail-head' },
           h('span', null, t('detail.window')),
           h('span', { className: 'ocq-detail-num' }, t('used')),
-          h('span', { className: 'ocq-detail-num' }, t('detail.rate')),
+          h(
+            'span',
+            { className: 'ocq-detail-num ocq-detail-rate-head' },
+            t('detail.rate'),
+            h(
+              'span',
+              { className: 'ocq-info', tabIndex: 0, role: 'img', 'aria-label': note, title: note },
+              h(InfoIcon),
+            ),
+          ),
           h('span', { className: 'ocq-detail-num ocq-detail-resets' }, t('detail.resetsAt')),
         ),
         rows,
-        h(
-          'div',
-          { className: 'ocq-detail-note' },
-          h('div', null, t('detail.note.rate')),
-          h('div', null, `${t('detail.note.scope')}${assumed ? ` · ${t('forecast.assumed')}` : ''}`),
-        ),
       )
     }
 
@@ -788,9 +932,8 @@ window.__ModuleLoader__.load({
       const enabled = state.prefs.badge === true
       return h(
         'div',
-        { className: 'ocq-setting' },
-        h('span', { className: 'ocq-setting-label', title: t('settings.badge.desc') }, t('settings.badge.label')),
-        h('span', { className: 'ocq-grow' }),
+        { className: 'ocq-foot-setting' },
+        h('span', { title: t('settings.badge.desc') }, t('settings.badge.label')),
         h('button', {
           type: 'button',
           className: 'ocq-switch',
@@ -809,11 +952,14 @@ window.__ModuleLoader__.load({
     function QuotaPanel(props) {
       const t = props.t
       const state = useQuota()
-      const now = useNow(30_000)
+      const adviceDeadline =
+        typeof state.data?.advice?.validUntil === 'string' ? Date.parse(state.data.advice.validUntil) : NaN
+      const now = useNow(30_000, adviceDeadline)
       const data = state.data
       const busy = state.phase === 'loading' || state.phase === 'refreshing'
       const updated = state.updatedAt > 0 ? new Date(state.updatedAt).toLocaleTimeString() : null
       const failed = state.phase === 'error'
+      const advice = activeAdvice(state, now)
 
       const cells =
         data === null
@@ -864,12 +1010,13 @@ window.__ModuleLoader__.load({
                 state.phase === 'loading' ? t('state.loading') : t('state.unavailable'),
               )
           : h('div', { className: 'ocq-panel' }, cells),
+        advice === null ? null : h(AdviceLine, { t, advice }),
         h(DetailsTable, { t, data }),
-        h(BadgeSwitch, { t }),
         h(
           'div',
           { className: 'ocq-foot' },
           h('span', null, t('panel.source')),
+          h(BadgeSwitch, { t }),
           h('span', null, t('panel.autoRefresh')),
         ),
       )
@@ -881,10 +1028,10 @@ window.__ModuleLoader__.load({
      * `conversation.input.right` is the list slot rendered directly left of the
      * model selector, so the quota reads as part of "what am I sending with".
      *
-     * The provider gate mirrors the composer's own model decision: the Session
-     * projection (`next`, then `lastUsed`) and, for a blank Session such as the
-     * start page, the Host catalog default. Reusing that fallback is what makes
-     * the badge appear on the homepage as well as in a conversation.
+     * Visibility follows the exact state the model seat displays: `current`
+     * and `routable` from the per-session model directory shared with /model.
+     * An unresolved directory, an unavailable selection, or any other provider
+     * hides the badge. History and last-used models never count as "current".
      *
      * Hovering or focusing the badge opens a small portal card with the three
      * remaining-share rings, reset countdowns and projections; the native
@@ -894,16 +1041,14 @@ window.__ModuleLoader__.load({
     function QuotaBadge(props) {
       const t = props.t
       const openPanel = props.openPanel
-      // Standard slot props: the live model selection of this session. The
-      // prop is always supplied by the composer slot owner; the guard keeps the
-      // component harmless if it is ever mounted outside that seat.
-      const useProjection = props.useProjection
-      const selection =
-        typeof useProjection === 'function' ? useProjection('modelSelection') : undefined
-      const hostDefault = useHostDefault()
-      const current = selection?.next ?? selection?.lastUsed ?? hostDefault
+      const modelState = useModelDirectory(props.modelDirectory)
+      const current = modelState?.current ?? null
+      const routable = modelState?.routable === true
       const state = useQuota()
-      const now = useNow(60_000)
+      const adviceDeadline =
+        typeof state.data?.advice?.validUntil === 'string' ? Date.parse(state.data.advice.validUntil) : NaN
+      const now = useNow(60_000, adviceDeadline)
+      const advice = activeAdvice(state, now)
 
       const [peek, setPeek] = React.useState(false)
       const [anchor, setAnchor] = React.useState(null)
@@ -980,7 +1125,7 @@ window.__ModuleLoader__.load({
         )
       }, [peek, state.data, now])
 
-      if (current?.provider !== OPENCODE_PROVIDER) return null
+      if (!routable || current?.provider !== OPENCODE_PROVIDER) return null
       if (state.prefs.badge !== true) return null
       const data = state.data
 
@@ -1046,19 +1191,20 @@ window.__ModuleLoader__.load({
       const summary = []
       const segments = WINDOWS.map((window) => {
         const entry = data.windows?.[window.id] ?? null
-        const used = percentUsed(entry)
-        const remaining = percentLeft(used)
-        if (remaining !== null) summary.push(`${t(window.labelKey)} ${t('remaining')} ${remaining}%`)
+        const remaining = rawRemaining(entry)
+        const shown = remaining === null ? null : Math.round(remaining)
+        if (shown !== null) summary.push(`${t(window.labelKey)} ${t('remaining')} ${shown}%`)
+        const advised = advice?.state === 'target' && window.id === 'monthly'
         return h(
           'span',
           {
             key: window.id,
-            className: 'ocq-seg',
+            className: advised ? 'ocq-seg is-advised' : 'ocq-seg',
             style: remaining === null ? undefined : { '--ocq-tone': toneFor(remaining) },
           },
           h('i'),
           `${t(window.shortKey)} `,
-          h('b', null, remaining === null ? '—' : `${remaining}%`),
+          h('b', null, shown === null ? '—' : `${shown}%`),
         )
       })
 
@@ -1066,12 +1212,9 @@ window.__ModuleLoader__.load({
       // page's detail table: three rings, a countdown, and the projection.
       const cells = WINDOWS.map((window) => {
         const entry = data.windows?.[window.id] ?? null
-        const used = percentUsed(entry)
-        const remaining = percentLeft(used)
+        const remaining = rawRemaining(entry)
         const countdown = describeCountdown(entry?.resetsAt, t, now)
-        const { forecast, usable } = forecastOf(entry)
-        const projected = usable ? Math.round(forecast.projectedPercent) : null
-        const danger = usable && forecast.willExceed === true
+        const { danger, kind, value } = forecastOutcome(entry)
         return h(
           'div',
           {
@@ -1082,17 +1225,21 @@ window.__ModuleLoader__.load({
           h(QuotaRing, { remaining, compact: true }),
           h('span', { className: 'ocq-pop-name' }, t(window.shortKey)),
           h('span', { className: 'ocq-pop-reset' }, countdown === null ? '—' : countdown),
-          projected === null
+          value === null
             ? null
             : h(
                 'span',
                 { className: danger ? 'ocq-pop-proj is-danger' : 'ocq-pop-proj' },
-                `${t('popover.forecast')} ${projected}%`,
+                `${t(kind === 'over' ? 'forecast.overBy' : 'forecast.remaining')} ${value}%`,
               ),
         )
       })
 
-      const label = summary.length > 0 ? `${summary.join('，')}。${t('popover.hint')}` : t('panel.title')
+      const adviceSentence = advice === null ? null : adviceText(advice, t)
+      const label =
+        summary.length > 0
+          ? `${summary.join('，')}。${adviceSentence === null ? '' : `${adviceSentence}。`}${t('popover.hint')}`
+          : t('panel.title')
 
       return h(
         'div',
@@ -1104,6 +1251,7 @@ window.__ModuleLoader__.load({
             'div',
             null,
             h('div', { className: 'ocq-pop-grid' }, cells),
+            advice === null ? null : h(AdviceLine, { t, advice, compact: true }),
             h('div', { className: 'ocq-pop-foot' }, t('popover.hint')),
           ),
         ),
@@ -1118,6 +1266,7 @@ window.__ModuleLoader__.load({
       // the locale plugin's async native-bridge bootstrap and yields undefined.
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'opencode-quota: locale dictionaries')
       const t = ctx.locale.bind(NS)
+      const modelDirectories = ctx.modelDirectories
 
       const openPanel = () => {
         const layout = ctx.get('layout')
@@ -1139,52 +1288,6 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer)
       }, 'opencode-quota: poller')
 
-      // The badge falls back to the deployment's default model on a blank
-      // Session, exactly like the composer's model seat does. That value lives
-      // in the Host catalog, so read it once per Host generation through the
-      // `session.modelCatalog` Remote instead of guessing it here.
-      ctx.effect(
-        () => {
-          // Older clients may not expose `inject`; the badge then keeps its
-          // projection-only behaviour instead of failing the whole half.
-          if (typeof ctx.inject !== 'function') return undefined
-          return ctx.inject(['remote', 'remote.session'], (scope) => {
-            let active = true
-            const load = () => {
-              let pending
-              try {
-                pending = scope.remote?.session?.modelCatalog?.()
-              } catch {
-                return
-              }
-              if (pending === undefined || typeof pending.then !== 'function') return
-              pending
-                .then((response) => {
-                  if (!active) return
-                  const selection = response?.ok === true ? response.value?.default : null
-                  publishHostDefault(
-                    selection !== null &&
-                      typeof selection === 'object' &&
-                      typeof selection.provider === 'string'
-                      ? { provider: selection.provider, model: selection.model }
-                      : null,
-                  )
-                })
-                .catch(() => {
-                  // An unavailable catalog leaves the badge's old behaviour.
-                })
-            }
-            load()
-            const offReset = typeof scope.on === 'function' ? scope.on('connection/reset', load) : undefined
-            return () => {
-              active = false
-              if (typeof offReset === 'function') offReset()
-            }
-          })
-        },
-        'opencode-quota: host default model',
-      )
-
       ctx.slots.inject('sidebar.panellist', () =>
         ctx.slots.register(
           { name: 'sidebar.panellist', id: PANEL_ID, order: 21, label: () => t('entry.label'), locale: NS },
@@ -1202,14 +1305,30 @@ window.__ModuleLoader__.load({
 
       // `conversation.input.right` sits immediately before the model selector in
       // the composer toolbar; the badge is rendered there, not above the card.
+      // Resolve the same per-session directory the model seat renders from, so
+      // switching providers updates the badge at the same instant.
       ctx.slots.inject('conversation.input.right', () =>
         ctx.slots.register(
-          { name: 'conversation.input.right', id: PANEL_ID, order: 30, locale: NS, inject: () => ({ openPanel }) },
+          {
+            name: 'conversation.input.right',
+            id: PANEL_ID,
+            order: 30,
+            locale: NS,
+            inject: (sessionId) => {
+              let modelDirectory = null
+              try {
+                modelDirectory = modelDirectories.directoryFor(sessionId).store ?? null
+              } catch {
+                // An unresolved Session has no model seat yet; hide rather than fail the toolbar.
+              }
+              return { openPanel, modelDirectory }
+            },
+          },
           QuotaBadge,
         ),
       )
     }
 
-    return { inject: ['slots', 'locale'], apply }
+    return { inject: ['slots', 'locale', 'modelDirectories'], apply }
   },
 })

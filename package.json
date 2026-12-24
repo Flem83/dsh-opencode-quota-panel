@@ -1,6 +1,6 @@
 {
   "name": "dsh-opencode-quota-panel",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Shows the OpenCode Go subscription quota (5-hour, weekly, monthly windows) in the DSH Web UI. · 在 DSH 网页界面中显示 OpenCode Go 订阅额度。",
   "license": "MIT",
@@ -22,9 +22,12 @@
     "quota"
   ],
   "engines": {
-    "dsh": ">=0.2.1-rc.5"
+    "dsh": "^0.3.0-rc.1"
   },
   "main": "index.js",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -33,11 +36,13 @@
   },
   "files": [
     "index.js",
+    "advisor.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "manifestVersion": 1,
@@ -50,7 +55,8 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection"
       ]
     }
   }
