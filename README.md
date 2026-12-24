@@ -165,7 +165,7 @@ $DSH_HOME/opencode-quota/settings.json
 npm test
 ```
 
-即 `node --test tests/*.test.mjs`，覆盖 `advisor.js` 的计算分支与 Host 的路由行为。`docs/` 下是设计提案、预览图与主题 tokens，不随 npm 包发布。
+即 `node --test tests/*.test.mjs`，覆盖 `advisor.js` 的计算分支与 Host 的路由行为。`docs/` 下是预览图，不随 npm 包发布。
 
 ## 目录
 
@@ -177,5 +177,5 @@ tests/              规则单测与 Host 路由测试
 cordis.patch.yml    bundle 入口行
 locale/{en,zh}.json 插件管理器里显示的标题与描述
 icon.svg            仪表盘图标
-docs/               设计提案、预览图与 tokens
+docs/               预览图
 ```
