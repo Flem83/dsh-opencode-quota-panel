@@ -6,24 +6,24 @@
 
 在 DSH 里显示你的 **OpenCode Go 订阅额度**：侧边栏「OpenCode 额度」页给出 5 小时滚动窗口、本周、本月三条用量，带重置倒计时、按整周期均值的剩余预测、明细表和月额度利用提醒；模型选择框左侧还有一枚额度徽章，只在当前模型属于 `opencode-go` 时出现。
 
-![浅色主题下的额度页](https://raw.githubusercontent.com/Flem83/dsh-opencode-quota-panel/main/docs/preview-light.png)
+![浅色主题下的额度页（演示数据）](https://raw.githubusercontent.com/Flem83/dsh-opencode-quota-panel/main/docs/preview-light.png)
 
 ## 安装
 
-需要 **DSH 0.3.0-rc.1 或更高**，并且已经在「设置 → 模型」里配置 `OPENCODE_GO_API_KEY`（与 `opencode-go` provider 共用这份凭证）。没配凭证时页面会提示找不到凭证。
+需要 **DSH `>=0.3.0-rc.1`**（只设下限，同时支持 `0.3.x` 与 `0.4.x`；已在 `0.3.0-rc.5` 和 `0.4.0-rc.1` 上实测），并且已经在「设置 → 模型」里配置 `OPENCODE_GO_API_KEY`（与 `opencode-go` provider 共用这份凭证）。没配凭证时页面会提示找不到凭证。
 
-**从 npm 安装（推荐，插件页能查看新版本）**
+**从 npm 安装（推荐）**
 
-在 DSH 界面打开「插件 → 添加插件」，输入包名 `dsh-opencode-quota-panel`；或者命令行：
+在 DSH 界面打开「插件 → 添加插件」，输入包名 `dsh-opencode-quota-panel`；或者命令行指定版本安装（适用于 npm 的默认标签尚未指向 1.1.1 时）：
 
 ```powershell
-dsh plugin --profile <profile> add dsh-opencode-quota-panel
+dsh plugin --profile <profile> add dsh-opencode-quota-panel@1.1.1
 ```
 
 **从 GitHub 安装（不经过 npm）**
 
 ```powershell
-dsh plugin --profile <profile> add "github:Flem83/dsh-opencode-quota-panel#v1.1.0"
+dsh plugin --profile <profile> add "github:Flem83/dsh-opencode-quota-panel#v1.1.1"
 ```
 
 **开发时从本地目录安装**
@@ -41,6 +41,8 @@ dsh plugin --profile desktop add "<本仓库的绝对路径>"
 - 用 `link:` 本地目录装着的副本在页面上点更新会被换成 npm 版本，不再指向本地目录。
 
 各版本改了什么见 [CHANGELOG.md](CHANGELOG.md)。
+
+> **兼容性提示**：插件 **1.1.1** 修复了 DSH 0.4 的加载兼容性，同时保留 DSH 0.3.x 支持；`engines.dsh` 只设下限 `>=0.3.0-rc.1`，不再被旧的次版本上限阻挡。如果 npm 的默认标签尚未指向 1.1.1，可在安装时显式指定 `dsh-opencode-quota-panel@1.1.1`（或 `@next`）。旧版不兼容的原因、实测过的接口及以后升级 DSH 时的检查清单见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ## 能力
 
@@ -165,7 +167,7 @@ $DSH_HOME/opencode-quota/settings.json
 npm test
 ```
 
-即 `node --test tests/*.test.mjs`，覆盖 `advisor.js` 的计算分支与 Host 的路由行为。`docs/` 下是预览图，不随 npm 包发布。
+即 `node --test tests/*.test.mjs`，覆盖 `advisor.js` 的计算分支、Host 的路由行为，以及包清单与发布白名单。`docs/` 下是预览图，不随 npm 包发布；发布前的 DSH 兼容性核对步骤见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ## 目录
 
@@ -178,4 +180,5 @@ cordis.patch.yml    bundle 入口行
 locale/{en,zh}.json 插件管理器里显示的标题与描述
 icon.svg            仪表盘图标
 docs/               预览图
+COMPATIBILITY.md    DSH 兼容基线、升级检查与长期维护建议
 ```

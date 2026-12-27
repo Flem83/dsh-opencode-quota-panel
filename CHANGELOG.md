@@ -1,6 +1,24 @@
 # 更新日志
 
-`dsh-opencode-quota-panel` 各已发布版本的改动。版本号遵循 semver：新功能进 minor，修复进 patch。
+`dsh-opencode-quota-panel` 各已发布版本的改动。版本号遵循 semver：新功能进 minor，修复与兼容性升级进 patch。
+
+## [1.1.1] - 2026-12-27
+
+### 兼容性
+
+- **修复 DSH 0.4 的加载兼容性并保留 0.3 支持**：`engines.dsh` 从 `^0.3.0-rc.1` 改为只保留下限的 `>=0.3.0-rc.1`。旧范围按 SemVer 的上界是 `<0.4.0`，所以 1.1.0 在 DSH 0.4 上因 `incompatible-version` 在加载 Host/Client 前就被跳过；这不是 0.4 删改了本插件的业务接口，因此额度计算与界面逻辑无需迁移，也不需要为两条版本线各发一个包。新声明继续接受 DSH 0.3.x 与 0.4.x，同时不会再因未来 DSH 发布新次版本而被过期的上限挡住。
+- **实测范围**：在 npm 安装的 DSH `0.3.0-rc.5` 隔离 Web 运行时、DSH Desktop `0.4.0-rc.1` 与同一安装包启动的隔离 Web 运行时中，分别验证插件激活、Host 路由与鉴权、偏好读写、额度页渲染，以及配置 `opencode-go` 测试模型后的输入框额度徽章。测试时 DSH `0.4.0` 正式版尚未发布；正式版发布后仍需补一轮冒烟检查。
+- 包清单补充 `./package.json` 导出，符合 DSH 包带 `exports` 时的清单读取规则；运行时逻辑没有改动。
+
+### 新增
+
+- [COMPATIBILITY.md](COMPATIBILITY.md)：记录已核对接口、不兼容根因、升级与发布前检查、长期维护与发布标签建议。
+- `tests/manifest.test.mjs`：守护 DSH 版本门禁、运行时导出与 npm 白名单，防止再次把版本声明或发布内容改回错误状态。
+- README 预览换成当前插件在 DSH `0.4.0-rc.1` 中的实际浅色界面截图（演示数据）；移除未引用的旧设计板图片。
+
+### 发布提示
+
+- 已发布的 `1.1.0` 不能被覆盖。1.1.1 同时支持 DSH 0.3.x 与 0.4.x，可正常发布到 npm `latest`，不会让仍在使用 DSH 0.3 的默认用户因版本门禁被拒；DSH 0.4 正式版发布后补测即可。
 
 ## [1.1.0] - 2026-12-24
 
@@ -24,5 +42,6 @@
 
 首个发布版本：侧边栏「OpenCode 额度」页（三个环形表盘、明细表、徽章开关）、模型选择框左侧的额度徽章、Host 只读路由 `/opencode-quota/v2/usage` 与 `/opencode-quota/v2/prefs`、5 分钟自动刷新与 Host 侧 60 秒缓存。
 
+[1.1.1]: https://github.com/Flem83/dsh-opencode-quota-panel/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Flem83/dsh-opencode-quota-panel/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Flem83/dsh-opencode-quota-panel/releases/tag/v1.0.0
