@@ -14,10 +14,10 @@
 
 **从 npm 安装（推荐）**
 
-在 DSH 界面打开「插件 → 添加插件」，输入包名 `dsh-opencode-quota-panel`；或者命令行指定版本安装（适用于 npm 的默认标签尚未指向 1.1.1 时）：
+在 DSH 界面打开「插件 → 添加插件」，输入包名 `dsh-opencode-quota-panel`；或者命令行：
 
 ```powershell
-dsh plugin --profile <profile> add dsh-opencode-quota-panel@1.1.1
+dsh plugin --profile <profile> add dsh-opencode-quota-panel
 ```
 
 **从 GitHub 安装（不经过 npm）**
@@ -42,7 +42,7 @@ dsh plugin --profile desktop add "<本仓库的绝对路径>"
 
 各版本改了什么见 [CHANGELOG.md](CHANGELOG.md)。
 
-> **兼容性提示**：插件 **1.1.1** 修复了 DSH 0.4 的加载兼容性，同时保留 DSH 0.3.x 支持；`engines.dsh` 只设下限 `>=0.3.0-rc.1`，不再被旧的次版本上限阻挡。如果 npm 的默认标签尚未指向 1.1.1，可在安装时显式指定 `dsh-opencode-quota-panel@1.1.1`（或 `@next`）。旧版不兼容的原因、实测过的接口及以后升级 DSH 时的检查清单见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+> **兼容性提示**：插件 **1.1.1** 修复了 DSH 0.4 的加载兼容性，同时保留 DSH 0.3.x 支持；`engines.dsh` 只设下限 `>=0.3.0-rc.1`。支持的版本与从 1.1.0 升级的说明见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ## 能力
 
@@ -167,7 +167,7 @@ $DSH_HOME/opencode-quota/settings.json
 npm test
 ```
 
-即 `node --test tests/*.test.mjs`，覆盖 `advisor.js` 的计算分支、Host 的路由行为，以及包清单与发布白名单。`docs/` 下是预览图，不随 npm 包发布；发布前的 DSH 兼容性核对步骤见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+即 `node --test tests/*.test.mjs`，覆盖 `advisor.js` 的计算分支、Host 的路由行为，以及包清单与发布白名单。`docs/` 下是预览图，不随 npm 包发布。
 
 ## 目录
 
@@ -180,5 +180,5 @@ cordis.patch.yml    bundle 入口行
 locale/{en,zh}.json 插件管理器里显示的标题与描述
 icon.svg            仪表盘图标
 docs/               预览图
-COMPATIBILITY.md    DSH 兼容基线、升级检查与长期维护建议
+COMPATIBILITY.md    支持的 DSH 版本与升级说明
 ```
